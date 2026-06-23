@@ -259,3 +259,4 @@ struct Record* searchRecord(struct Record* t, char name[])
         return t;
 
     else if (strcmp(t->name, name) > 0
+printf("Hello_world")
