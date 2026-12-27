@@ -41,7 +41,7 @@ void insertList(char name[])
 }
 
 // Function to delete the last node from the linked list
-void deleteLastList()
+void deleteLastList(void)
 {
     struct listNode* del_el = tail;
     tail = tail->prev;
@@ -53,14 +53,12 @@ void deleteLastList()
 // Function to print the elements of the linked list
 void print(struct listNode* p)
 {
-    int i = 1;
     printf("-------------------------\n");
     while (p != NULL)
     {
         printf("\t%s\t\n", p->name);
         printf("-------------------------\n");
         p = p->next;
-        i = i + 1;
     }
 }
 
@@ -204,72 +202,49 @@ struct treeNode* searchBST(struct treeNode* t, char name[])
 
 //-------------------------------------------------------------------
 
-// Record structure to store application usage statistics
+// The usage history can grow beyond the five cached applications.
+// Thread records in key order so printing and cleanup need no recursion.
 struct Record
 {
     char name[20];
-    int hits;
-    int misses;
-    struct Record* lchild;
-    struct Record* rchild;
+    size_t hits;
+    size_t misses;
+    struct Record *lchild, *rchild, *next;
 };
 
-struct Record* start = NULL;
+static struct Record *start;
+static struct Record *first;
 
-// Function to insert a record in the Binary Search Tree for Recording Application Usage
-void insertRecord(char name[])
+static struct Record *record_for(const char *name)
 {
-    struct Record* t = start;
-    struct Record* r = NULL;
-
-    struct Record* temp = (struct Record*)malloc(sizeof(struct Record));
-    if (!temp) { perror("malloc"); exit(EXIT_FAILURE); }
-    strcpy(temp->name, name);
-    temp->hits = 0;
-    temp->misses = 1;
-    temp->lchild = NULL;
-    temp->rchild = NULL;
-
-    if (start == NULL)
-    {
-        start = temp;
-        return;
+    struct Record **slot = &start;
+    struct Record **ordered = &first;
+    while (*slot) {
+        struct Record *node = *slot;
+        int cmp = strcmp(name, node->name);
+        if (cmp == 0) return node;
+        if (cmp < 0) {
+            slot = &node->lchild;
+        } else {
+            // Moving right makes this node the latest known predecessor.
+            ordered = &node->next;
+            slot = &node->rchild;
+        }
     }
 
-    while (t != NULL)
-    {
-        r = t;
-
-        if (strcmp(name, t->name) < 0)
-            t = t->lchild;
-
-        else if (strcmp(name, t->name) > 0)
-            t = t->rchild;
-    }
-
-    if (strcmp(name, r->name) < 0)
-        r->lchild = temp;
-    else
-        r->rchild = temp;
-}
-
-// Function to search for a record in the recording BST based on the application name
-struct Record* searchRecord(struct Record* t, char name[])
-{
-    if (t == NULL)
-        return NULL;
-
-    if (strcmp(t->name, name) == 0)
-        return t;
-
-    /* Reconstructed continuation of the archived coursework. */
-    return searchRecord(strcmp(name, t->name) < 0 ? t->lchild : t->rchild, name);
+    struct Record *record = malloc(sizeof *record);
+    if (!record) { perror("malloc"); exit(EXIT_FAILURE); }
+    *record = (struct Record){ .next = *ordered };
+    strcpy(record->name, name);
+    *ordered = record;
+    *slot = record;
+    return record;
 }
 
 static void access_app(char *name)
 {
     struct treeNode *item = searchBST(root, name);
-    struct Record *record = searchRecord(start, name);
+    struct Record *record = record_for(name);
     if (item) {
         ++record->hits;
         struct listNode *p = item->address;
@@ -285,8 +260,7 @@ static void access_app(char *name)
         printf("HIT %s\n", name);
         return;
     }
-    if (record) ++record->misses;
-    else insertRecord(name);
+    ++record->misses;
     printf("MISS %s\n", name);
     if (len == cacheSize) {
         printf("EVICT %s\n", tail->name);
@@ -299,13 +273,10 @@ static void access_app(char *name)
     ++len;
 }
 
-static void summary(struct Record *r, int release)
+static void summary(void)
 {
-    if (!r) return;
-    summary(r->lchild, release);
-    if (!release) printf("%s hits=%d misses=%d\n", r->name, r->hits, r->misses);
-    summary(r->rchild, release);
-    if (release) free(r);
+    for (const struct Record *r = first; r; r = r->next)
+        printf("%s hits=%zu misses=%zu\n", r->name, r->hits, r->misses);
 }
 
 int main(void)
@@ -322,7 +293,7 @@ int main(void)
         line[strcspn(line, "\r\n")] = '\0';
         if (!line[0]) continue;
         if (!strcmp(line, ":quit")) break;
-        if (!strcmp(line, ":stats")) summary(start, 0);
+        if (!strcmp(line, ":stats")) summary();
         else if (!strcmp(line, ":cache")) print(head);
         else if (strlen(line) >= sizeof head->name) puts("Name too long");
         else access_app(line);
@@ -331,6 +302,10 @@ int main(void)
         root = deleteBST(root, tail->name);
         deleteLastList();
     }
-    summary(start, 1);
+    while (first) {
+        struct Record *next = first->next;
+        free(first);
+        first = next;
+    }
     return 0;
 }
