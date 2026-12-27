@@ -1,78 +1,50 @@
-# LRU Cache in C
+# LRU cache simulator in C
 
-An implementation of the **Least Recently Used (LRU)** cache replacement policy in C, built from scratch using a doubly linked list and binary search trees. The program simulates cache requests for application names, tracks hits and misses, and evicts the least recently used entry when the cache is full.
+The simulator keeps the five most recently used applications in memory. It tracks hits and misses for every application seen during the session, including applications that have been evicted.
 
-## What is LRU?
+[Runnable C source](lru.c) · [Test suite](test_lru.py) · [Original coursework excerpt](Code)
 
-LRU (Least Recently Used) is a caching strategy that evicts the least recently accessed item when the cache reaches capacity. Every access marks an item as most recently used, keeping frequently used data readily available. It's widely used in databases, web servers, and file systems to improve performance.
+## Try a cache eviction
 
-## How It Works
+Build with Make and a C11 compiler, then send one application name per line.
 
-1. When an application is accessed, the program checks whether it's already in the cache (via the BST lookup).
-2. If it's **not** in the cache, it's added to both the linked list and the BST — a **cache miss**.
-3. If it **is** in the cache, it's moved to the head of the linked list — a **cache hit**.
-4. When the cache exceeds its maximum size, the least recently used entry (the tail of the linked list) is removed from both the linked list and the BST.
-
-## Data Structures
-
-The implementation combines three structures:
-
-### Doubly Linked List
-Maintains access order, with the most recently used item at the head and the least recently used at the tail.
-- `insertList` — insert a new node at the head
-- `deleteLastList` — remove the last (least recently used) node
-- `print` — display the current cache contents
-
-### Binary Search Tree (Cache Index)
-Maps each application name to its node address in the linked list, enabling fast lookups.
-- `insertBST` — insert a node with name and linked-list address
-- `deleteBST` — delete a node by name
-- `searchBST` — search for a node by name
-- `heightBST` — compute the tree height
-- `pred` / `succ` — find predecessor / successor nodes for deletion
-
-### Usage Record BST
-Tracks per-application usage statistics.
-- `insertRecord` — add a new application record and initialize hits/misses
-- `searchRecord` — look up an application's record
-- `Record_print` — print the summary of hits and misses
-
-## Features
-
-- Fixed-size cache (default capacity: 5, set via the `cacheSize` macro)
-- O(log n) lookups through the BST index
-- Per-application hit/miss statistics
-- Interactive menu-driven simulation
-
-## Menu Options
-
-The program runs an interactive loop where you can:
-- Access an application (simulate a cache request)
-- Display the current cache blocks
-- View the usage summary (hits and misses)
-- Exit
-
-## Getting Started
-
-### Prerequisites
-
-- A C compiler (e.g., GCC)
-
-### Build and Run
-
-```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
-gcc lru.c -o lru
-./lru
+```sh
+make
+printf 'A\nB\nC\nD\nE\nA\nF\n:cache\n:stats\n:quit\n' | ./lru
 ```
 
-> Adjust the cache capacity by editing the `#define cacheSize 5` macro in the source file.
+| Request | Event | Most recent to least recent |
+|---|---|---|
+| A through E | Five misses fill the cache | E, D, C, B, A |
+| A | Hit moves A to the front | A, E, D, C, B |
+| F | Miss evicts B | F, A, E, D, C |
 
-## Author
+B still appears in the usage summary with one miss. Request B again and its miss count becomes two.
 
-**Markand Joshi** — Electronics & Communication Department, Nirma University
+For interactive use, run `./lru`. Names are case-sensitive and limited to 19 bytes. Spaces count toward that limit. Empty lines are ignored. Use `:cache` for recency order, `:stats` for alphabetical usage counts and `:quit` to exit.
 
-## License
+## How it works
 
-This project is released under the MIT License. See the `LICENSE` file for details.
+- A doubly linked list keeps the most recent application at the head and the eviction candidate at the tail. Moving a known node takes O(1) time.
+- A binary search tree maps cached names to list nodes. Its size is bounded by the five cache slots.
+- A second binary search tree stores one record per distinct name. Each record links to the next name alphabetically. Lookup, printing and cleanup use constant call-stack space for this history.
+
+With N distinct names, the history occupies O(N) space. Printing the summary takes O(N) time. Sorted input can skew the unbalanced tree, so a single lookup can still take O(N) time.
+
+## Run the checks
+
+Python 3 runs six tests against an independent list model using only the standard library. The sanitizer build targets Linux with GCC.
+
+```sh
+make test
+make sanitize
+make clean
+```
+
+The tests cover eviction and re-entry, removal of a tree root with two children, input limits, end-of-file handling, a seeded sequence of 10,007 requests and 4,000 sorted names. The normal Linux build runs the sorted case with a 128 KiB stack to catch regressions in history traversal.
+
+## Source history
+
+Markand Joshi · Nirma University
+
+The archived coursework file ends mid-function. The runnable reconstruction completes the cache operations and adds a command loop, input checks, iterative usage tracking and cleanup.
